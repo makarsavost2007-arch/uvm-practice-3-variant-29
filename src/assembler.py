@@ -1,8 +1,10 @@
 """Ассемблер алгебраического языка варианта 29."""
 
 import argparse
+import json
 import re
 from pathlib import Path
+from paths import check_output
 
 from codec import encode
 from isa import LOAD, NEG, READ, WRITE, WIDTHS
@@ -43,6 +45,30 @@ def assemble(source):
     return result
 
 
+def read_program(path):
+    source = path.read_text(encoding="utf-8")
+    if path.suffix.lower() != ".json":
+        return assemble(source)
+    rows = json.loads(source)
+    if not isinstance(rows, list):
+        raise ValueError("ожидался массив инструкций")
+    program = []
+    for number, row in enumerate(rows, 1):
+        opcode = row.get("A") if isinstance(row, dict) else None
+        if type(opcode) is not int or opcode not in WIDTHS:
+            raise ValueError(f"команда {number}: неизвестный код A")
+        widths = WIDTHS[opcode]
+        keys = "ABCD"[:len(widths)]
+        if set(row) != set(keys):
+            raise ValueError(f"команда {number}: ожидаются поля {keys}")
+        for key, width in zip(keys, widths):
+            value = row[key]
+            if type(value) is not int or not 0 <= value < (1 << width):
+                raise ValueError(f"команда {number}: неверное поле {key}")
+        program.append(tuple(row[key] for key in keys))
+    return program
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -50,7 +76,8 @@ def main():
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
     try:
-        program = assemble(args.source.read_text(encoding="utf-8"))
+        check_output(args.source, args.binary)
+        program = read_program(args.source)
         chunks = [encode(fields) for fields in program]
         args.binary.write_bytes(b"".join(chunks))
         print(f"Команд: {len(chunks)}")
