@@ -4,7 +4,8 @@ import argparse
 import re
 from pathlib import Path
 
-from isa import LOAD, NEG, READ, WRITE, WIDTHS, NAMES
+from codec import encode
+from isa import LOAD, NEG, READ, WRITE, WIDTHS
 
 CELL = r"m\[(\d+)\]"
 RULES = (
@@ -50,9 +51,12 @@ def main():
     args = parser.parse_args()
     try:
         program = assemble(args.source.read_text(encoding="utf-8"))
+        chunks = [encode(fields) for fields in program]
+        args.binary.write_bytes(b"".join(chunks))
+        print(f"Команд: {len(chunks)}")
         if args.test:
-            for fields in program:
-                print(", ".join(f"{k}={v}" for k, v in zip(NAMES, fields)))
+            for chunk in chunks:
+                print(", ".join(f"0x{byte:02X}" for byte in chunk))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
 
